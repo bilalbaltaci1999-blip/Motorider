@@ -116,6 +116,16 @@ export function TouchControls({ onControl }: TouchControlsProps) {
         </div>
 
         <TouchPadButton
+          action="boost"
+          label="Nitro"
+          onControl={onControl}
+          className="h-14 w-14 sm:h-16 sm:w-16"
+          activeClassName="bg-cyan-400/90 border border-cyan-100 text-slate-950"
+        >
+          <span className="text-[10px] font-bold tracking-wide">NİTRO</span>
+        </TouchPadButton>
+
+        <TouchPadButton
           action="throttle"
           label="Gaz"
           onControl={onControl}

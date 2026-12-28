@@ -27,6 +27,13 @@ const INITIAL_HUD: HudSnapshot = {
   engineStatus: 'Rölanti',
   fps: 60,
   activeBikeName: 'Street 650',
+  nitro: 1,
+  isBoosting: false,
+  currentLapSeconds: 0,
+  lastLapSeconds: 0,
+  x: 0,
+  z: 34,
+  heading: 0,
 };
 
 export default function App() {
@@ -66,6 +73,16 @@ export default function App() {
     },
     [persistSave],
   );
+
+  useEffect(() => {
+    const lap = hud.lastLapSeconds;
+    if (lap <= 0) return;
+    persistSave((prev) =>
+      prev.bestLapSeconds === 0 || lap < prev.bestLapSeconds
+        ? { ...prev, bestLapSeconds: lap }
+        : prev,
+    );
+  }, [hud.lastLapSeconds, persistSave]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -250,6 +267,7 @@ export default function App() {
           <GameHud
             hud={hud}
             cameraMode={cameraMode}
+            bestLapSeconds={save.bestLapSeconds}
             muted={save.muted}
             showTouchControls={save.showTouchControls}
             onCycleCamera={handleCycleCamera}

@@ -15,6 +15,7 @@ export interface SaveData {
   showTouchControls: boolean;
   bestTopSpeedKmh: number;
   totalDistanceMeters: number;
+  bestLapSeconds: number; // 0 = henüz yok
 }
 
 const STORAGE_KEY = 'motor_world_save_v1';
@@ -50,6 +51,7 @@ export function createDefaultSaveData(): SaveData {
     showTouchControls: detectTouchDefault(),
     bestTopSpeedKmh: 0,
     totalDistanceMeters: 0,
+    bestLapSeconds: 0,
   };
 }
 
@@ -121,6 +123,7 @@ function sanitizeSaveData(raw: unknown): SaveData {
         : defaults.showTouchControls,
     bestTopSpeedKmh: clamp(src.bestTopSpeedKmh, 0, 600, 0),
     totalDistanceMeters: clamp(src.totalDistanceMeters, 0, 100_000_000, 0),
+    bestLapSeconds: clamp(src.bestLapSeconds, 0, 86_400, 0),
   };
 }
 

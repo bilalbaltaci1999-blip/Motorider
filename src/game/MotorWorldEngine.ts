@@ -67,6 +67,7 @@ export class MotorWorldEngine {
     throttle: false,
     frontBrake: false,
     rearBrake: false,
+    boost: false,
     left: false,
     right: false,
   };
@@ -87,6 +88,13 @@ export class MotorWorldEngine {
     engineStatus: 'Rölanti',
     fps: 60,
     activeBikeName: 'Street 650',
+    nitro: 1,
+    isBoosting: false,
+    currentLapSeconds: 0,
+    lastLapSeconds: 0,
+    x: 0,
+    z: 34,
+    heading: 0,
   };
 
   private activeBikeSpec: BikeSpec;
@@ -460,6 +468,16 @@ export class MotorWorldEngine {
     this.hudSnapshot.engineStatus = engineStatus;
     this.hudSnapshot.fps = this.currentFps;
     this.hudSnapshot.activeBikeName = this.activeBikeSpec.model;
+
+    const s = this.bikeState;
+    this.hudSnapshot.nitro = s.nitro;
+    this.hudSnapshot.isBoosting = s.isBoosting;
+    this.hudSnapshot.currentLapSeconds =
+      s.lapStartSeconds === null ? 0 : s.elapsedSeconds - s.lapStartSeconds;
+    this.hudSnapshot.lastLapSeconds = s.lastLapSeconds;
+    this.hudSnapshot.x = s.x;
+    this.hudSnapshot.z = s.z;
+    this.hudSnapshot.heading = s.heading;
 
     this.callbacks.onHudUpdate?.({ ...this.hudSnapshot });
   }

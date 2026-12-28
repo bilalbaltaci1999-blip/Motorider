@@ -1,6 +1,6 @@
 import type { InputState } from '../types';
 
-export type TouchControlAction = 'throttle' | 'frontBrake' | 'rearBrake' | 'left' | 'right';
+export type TouchControlAction = 'throttle' | 'frontBrake' | 'rearBrake' | 'boost' | 'left' | 'right';
 
 export interface InputCallbacks {
   onRestart?: () => void;
@@ -15,6 +15,7 @@ export class InputManager {
     throttle: false,
     frontBrake: false,
     rearBrake: false,
+    boost: false,
     left: false,
     right: false,
   };
@@ -72,6 +73,7 @@ export class InputManager {
     this.touch.throttle = false;
     this.touch.frontBrake = false;
     this.touch.rearBrake = false;
+    this.touch.boost = false;
     this.touch.left = false;
     this.touch.right = false;
   }
@@ -80,6 +82,7 @@ export class InputManager {
     out.throttle = Boolean(this.keys.KeyW || this.keys.ArrowUp || this.touch.throttle);
     out.frontBrake = Boolean(this.keys.KeyS || this.keys.ArrowDown || this.touch.frontBrake);
     out.rearBrake = Boolean(this.keys.Space || this.touch.rearBrake);
+    out.boost = Boolean(this.keys.ShiftLeft || this.keys.ShiftRight || this.touch.boost);
     out.left = Boolean(this.keys.KeyA || this.keys.ArrowLeft || this.touch.left);
     out.right = Boolean(this.keys.KeyD || this.keys.ArrowRight || this.touch.right);
     return out;

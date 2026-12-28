@@ -34,6 +34,10 @@ export function createInitialMotorcycleState(): MotorcycleState {
     topSpeedKmh: 0,
     elapsedSeconds: 0,
     lapCount: 1,
+    nitro: 1,
+    isBoosting: false,
+    lapStartSeconds: null,
+    lastLapSeconds: 0,
     boundaryHit: false,
     collisionAlertTimer: 0,
     isFallen: false,
@@ -74,6 +78,7 @@ export class MotorcyclePhysics {
     state.frontBrakeLevel = 0;
     state.rearBrakeLevel = 0;
     state.throttleLevel = 0;
+    state.isBoosting = false;
     state.isFallen = false;
     state.collisionAlertTimer = 0;
   }
@@ -132,7 +137,17 @@ export class MotorcyclePhysics {
 
     // --- LONGITUDINAL FORCES (Throttle + Separate Front / Rear Brake) ---
     let accel = 0;
-    const maxAllowedSpeed = isOffRoad ? cfg.maxOffRoadSpeedMs : bikeMaxSpeed;
+    state.isBoosting =
+      input.boost && input.throttle && !isOffRoad && state.speed > 1 && state.nitro > 0;
+    state.nitro = THREE.MathUtils.clamp(
+      state.nitro + (state.isBoosting ? -0.33 : input.boost ? 0 : 0.07) * dt,
+      0,
+      1,
+    );
+    if (state.isBoosting) accel += 9;
+    const maxAllowedSpeed = isOffRoad
+      ? cfg.maxOffRoadSpeedMs
+      : bikeMaxSpeed * (state.isBoosting ? 1.2 : 1);
 
     if (input.throttle) {
       if (state.speed < -0.5) {
@@ -329,12 +344,14 @@ export class MotorcyclePhysics {
     if (state.z < -95 || state.x < -95) {
       this.hasPassedHalfway = true;
     }
-    if (
-      this.hasPassedHalfway &&
-      prevZ > 0 &&
-      state.z <= 0 &&
-      Math.abs(state.x) <= TRACK_CONFIG.roadWidth * 0.65
-    ) {
+    const crossedLine =
+      prevZ > 0 && state.z <= 0 && Math.abs(state.x) <= TRACK_CONFIG.roadWidth * 0.65;
+    if (crossedLine && state.lapStartSeconds === null) {
+      state.lapStartSeconds = state.elapsedSeconds;
+      this.hasPassedHalfway = false;
+    } else if (crossedLine && this.hasPassedHalfway) {
+      state.lastLapSeconds = state.elapsedSeconds - (state.lapStartSeconds ?? 0);
+      state.lapStartSeconds = state.elapsedSeconds;
       state.lapCount += 1;
       this.hasPassedHalfway = false;
     }

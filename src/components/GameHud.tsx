@@ -1,11 +1,13 @@
 import { Camera, Gamepad2, Pause, RotateCcw, Settings, Volume2, VolumeX } from 'lucide-react';
 import { CAMERA_PRESETS } from '../game/config';
 import type { CameraMode, HudSnapshot } from '../game/types';
+import { MiniMap } from './MiniMap';
 
 interface GameHudProps {
   hud: HudSnapshot;
   cameraMode: CameraMode;
   muted: boolean;
+  bestLapSeconds: number;
   showTouchControls: boolean;
   onCycleCamera: () => void;
   onToggleMute: () => void;
@@ -21,6 +23,13 @@ function formatTime(totalSeconds: number): string {
   return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
 
+function formatLap(seconds: number): string {
+  if (seconds <= 0) return '–:––.–';
+  const tenths = Math.floor(seconds * 10);
+  const mins = Math.floor(tenths / 600);
+  return `${mins}:${((tenths % 600) / 10).toFixed(1).padStart(4, '0')}`;
+}
+
 function formatDistance(meters: number): string {
   if (meters >= 1000) {
     return `${(meters / 1000).toFixed(2)} km`;
@@ -32,6 +41,7 @@ export function GameHud({
   hud,
   cameraMode,
   muted,
+  bestLapSeconds,
   showTouchControls,
   onCycleCamera,
   onToggleMute,
@@ -149,6 +159,16 @@ export function GameHud({
         </div>
       </header>
 
+      {/* LAP TIMES + MINIMAP */}
+      <aside className="safe-sides absolute left-0 top-20 flex flex-col items-start gap-1.5">
+        <div className="mw-surface rounded-lg px-2.5 py-1.5 text-[11px] font-medium text-slate-300 tabular-nums">
+          <div>Bu tur <span className="text-white">{formatLap(hud.currentLapSeconds)}</span></div>
+          <div>Son <span className="text-white">{formatLap(hud.lastLapSeconds)}</span></div>
+          <div>Rekor <span className="text-amber-400">{formatLap(bestLapSeconds)}</span></div>
+        </div>
+        <MiniMap x={hud.x} z={hud.z} heading={hud.heading} />
+      </aside>
+
       {/* BOTTOM TELEMETRY */}
       <div
         className={`flex flex-col items-center gap-1.5 safe-bottom pb-3 sm:pb-5 ${
@@ -208,6 +228,17 @@ export function GameHud({
             </div>
           </div>
 
+          {/* Nitro reserve */}
+          <div className="mt-1.5 flex w-full items-center gap-1.5">
+            <span className="text-[10px] font-semibold text-cyan-300">NİTRO</span>
+            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/12">
+              <div
+                className={`h-full ${hud.isBoosting ? 'bg-white' : 'bg-cyan-400'}`}
+                style={{ width: `${hud.nitro * 100}%` }}
+              />
+            </div>
+          </div>
+
           {/* Lean angle balance rail */}
           <div className="relative mt-1.5 h-1 w-full overflow-hidden rounded-full bg-white/12">
             <div className="absolute left-1/2 top-0 h-full w-px -translate-x-1/2 bg-white/40" />
@@ -230,6 +261,8 @@ export function GameHud({
             <span>A/D Yön</span>
             <span aria-hidden="true" className="text-slate-400">·</span>
             <span>C Kamera</span>
+            <span aria-hidden="true" className="text-slate-400">·</span>
+            <span>Shift Nitro</span>
           </div>
         )}
       </div>

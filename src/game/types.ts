@@ -14,6 +14,7 @@ export interface InputState {
   frontBrake: boolean;
   /** Rear brake input (softer deceleration, rear stability, light tail squat). */
   rearBrake: boolean;
+  boost: boolean;
   left: boolean;
   right: boolean;
   /** Optional continuous analog steering override in [-1, 1] for future tilt/joystick. */
@@ -74,6 +75,12 @@ export interface MotorcycleState {
   elapsedSeconds: number;
   /** Current lap count around the test circuit. */
   lapCount: number;
+  /** Nitro reserve [0, 1]. */
+  nitro: number;
+  isBoosting: boolean;
+  /** elapsedSeconds when the timed lap began; null until the line is first crossed. */
+  lapStartSeconds: number | null;
+  lastLapSeconds: number;
   /** Whether the bike touched the outer boundary or a solid collider this frame. */
   boundaryHit: boolean;
   /** Active collision warning timer (seconds) for HUD feedback. */
@@ -101,6 +108,13 @@ export interface HudSnapshot {
   engineStatus: 'Rölanti' | 'Çalışıyor' | 'Fren' | 'Çarpışma';
   fps: number;
   activeBikeName: string;
+  nitro: number;
+  isBoosting: boolean;
+  currentLapSeconds: number;
+  lastLapSeconds: number;
+  x: number;
+  z: number;
+  heading: number;
 }
 
 export interface EngineCallbacks {
