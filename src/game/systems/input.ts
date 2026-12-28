@@ -7,6 +7,7 @@ export interface InputCallbacks {
   onTogglePause?: () => void;
   onCycleCamera?: () => void;
   onToggleMute?: () => void;
+  onInteract?: () => void;
 }
 
 export class InputManager {
@@ -44,6 +45,7 @@ export class InputManager {
         if (code === 'Escape' || code === 'KeyP') this.callbacks.onTogglePause?.();
         if (code === 'KeyC') this.callbacks.onCycleCamera?.();
         if (code === 'KeyM') this.callbacks.onToggleMute?.();
+        if (code === 'KeyE') this.callbacks.onInteract?.();
       }
 
       this.keys[code] = true;

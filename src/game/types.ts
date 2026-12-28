@@ -115,6 +115,9 @@ export interface HudSnapshot {
   x: number;
   z: number;
   heading: number;
+  onFoot: boolean;
+  /** True when the dismount / mount action is currently possible. */
+  canInteract: boolean;
 }
 
 export interface EngineCallbacks {

@@ -34,6 +34,8 @@ const INITIAL_HUD: HudSnapshot = {
   x: 0,
   z: 34,
   heading: 0,
+  onFoot: false,
+  canInteract: false,
 };
 
 export default function App() {
@@ -276,6 +278,7 @@ export default function App() {
             onOpenSettings={handleOpenSettings}
             onRestart={handleRestart}
             onPause={handlePause}
+            onInteract={() => engineRef.current?.toggleDismount()}
           />
           {save.showTouchControls && <TouchControls onControl={handleTouchControl} />}
         </>

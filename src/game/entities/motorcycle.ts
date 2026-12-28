@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MOTORCYCLE_CONFIG } from '../config';
 import type { BikeSpec } from '../data/catalog';
 import type { BikeCustomization, MotorcycleState } from '../types';
+import { createRider, seatedPose, type Rider } from './rider';
 
 export interface MotorcycleRig {
   root: THREE.Group;
@@ -14,6 +15,8 @@ export interface MotorcycleRig {
   rearWheelSpin: THREE.Group;
   riderLeanGroup: THREE.Group;
   cockpitMount: THREE.Object3D;
+  rider: Rider;
+  walker: Rider;
   applyState: (state: MotorcycleState) => void;
   applyBikeVisuals: (spec: BikeSpec, custom: BikeCustomization) => void;
   dispose: () => void;
@@ -586,88 +589,24 @@ export function createMotorcycleRig(
   cockpitMount.position.set(0, 0.94, 0.28);
   pitchPivot.add(cockpitMount);
 
-  // --- STYLIZED RIDER ---
-  const riderLeanGroup = new THREE.Group();
+  // --- RIDER ---
+  const riderMats = {
+    suit: riderSuitMat,
+    accent: rimAccentMat,
+    dark: matteCarbonMat,
+    helmet: helmetMat,
+    visor: visorMat,
+    stripe: bodyPaintMat,
+  };
+  const rider = createRider(riderMats);
+  const riderLeanGroup = rider.group;
   riderLeanGroup.position.set(0, 0.51, 0.22);
+  rider.pose(seatedPose(0, 0, 0, 1));
   pitchPivot.add(riderLeanGroup);
 
-  const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.22), riderSuitMat);
-  pelvis.position.set(0, 0.05, 0.06);
-  pelvis.castShadow = true;
-  riderLeanGroup.add(pelvis);
-
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.44, 0.2), riderSuitMat);
-  torso.position.set(0, 0.29, -0.07);
-  torso.rotation.x = -0.58;
-  torso.castShadow = true;
-  riderLeanGroup.add(torso);
-
-  const aeroHump = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.09), rimAccentMat);
-  aeroHump.position.set(0, 0.36, 0.01);
-  aeroHump.rotation.x = -0.58;
-  riderLeanGroup.add(aeroHump);
-
-  for (const side of [-1, 1]) {
-    const upperArm = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.052, 0.26, 4, 8),
-      riderSuitMat,
-    );
-    upperArm.position.set(side * 0.21, 0.35, -0.2);
-    upperArm.rotation.x = 0.92;
-    upperArm.rotation.z = side * 0.25;
-    upperArm.castShadow = true;
-    riderLeanGroup.add(upperArm);
-
-    const forearm = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.042, 0.22, 4, 8),
-      riderSuitMat,
-    );
-    forearm.position.set(side * 0.28, 0.26, -0.37);
-    forearm.rotation.x = 1.4;
-    forearm.rotation.z = side * -0.15;
-    riderLeanGroup.add(forearm);
-
-    const glove = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 8), rimAccentMat);
-    glove.position.set(side * 0.3, 0.22, -0.46);
-    riderLeanGroup.add(glove);
-
-    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.28, 4, 8), riderSuitMat);
-    thigh.position.set(side * 0.165, -0.05, -0.04);
-    thigh.rotation.x = 1.15;
-    thigh.castShadow = true;
-    riderLeanGroup.add(thigh);
-
-    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.056, 0.26, 4, 8), riderSuitMat);
-    shin.position.set(side * 0.19, -0.24, -0.06);
-    shin.rotation.x = -0.35;
-    riderLeanGroup.add(shin);
-
-    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.08, 0.2), matteCarbonMat);
-    boot.position.set(side * 0.215, -0.34, -0.02);
-    riderLeanGroup.add(boot);
-  }
-
-  const helmetGroup = new THREE.Group();
-  helmetGroup.position.set(0, 0.56, -0.25);
-  helmetGroup.rotation.x = 0.25;
-  riderLeanGroup.add(helmetGroup);
-
-  const helmetShell = new THREE.Mesh(new THREE.SphereGeometry(0.142, 16, 14), helmetMat);
-  helmetShell.scale.set(0.95, 1.0, 1.12);
-  helmetShell.castShadow = true;
-  helmetGroup.add(helmetShell);
-
-  const helmetStripe = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.19, 0.26), bodyPaintMat);
-  helmetStripe.position.set(0, 0.055, 0.02);
-  helmetStripe.rotation.x = -0.25;
-  helmetGroup.add(helmetStripe);
-
-  const helmetVisor = new THREE.Mesh(
-    new THREE.SphereGeometry(0.138, 14, 10, -Math.PI * 0.5 - 0.92, 1.84, Math.PI * 0.3, Math.PI * 0.34),
-    visorMat,
-  );
-  helmetVisor.position.set(0, 0.01, -0.02);
-  helmetGroup.add(helmetVisor);
+  // Same character, used on foot (added to the scene by the engine)
+  const walker = createRider(riderMats);
+  walker.group.visible = false;
 
   const applyBikeVisuals = (spec: BikeSpec, custom: BikeCustomization) => {
     bodyPaintMat.color.set(custom.primaryColor);
@@ -693,8 +632,15 @@ export function createMotorcycleRig(
     rearWheelSpin.rotation.x = state.wheelAngle;
 
     const speedRatio = Math.min(Math.abs(state.speed) / MOTORCYCLE_CONFIG.maxSpeedMs, 1);
-    riderLeanGroup.rotation.z = state.leanAngle * 0.24;
-    riderLeanGroup.rotation.x = -speedRatio * 0.12;
+    const absSpeed = Math.abs(state.speed);
+    rider.pose(
+      seatedPose(
+        state.leanAngle,
+        speedRatio,
+        Math.max(state.frontBrakeLevel, state.rearBrakeLevel),
+        1 - THREE.MathUtils.smoothstep(absSpeed, 0.3, 3),
+      ),
+    );
 
     contactShadow.position.x = -Math.sin(state.leanAngle) * 0.18;
 
@@ -726,6 +672,8 @@ export function createMotorcycleRig(
     rearWheelSpin,
     riderLeanGroup,
     cockpitMount,
+    rider,
+    walker,
     applyState,
     applyBikeVisuals,
     dispose,

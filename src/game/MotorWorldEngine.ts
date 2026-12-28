@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { GRAPHICS_PRESETS, MOTORCYCLE_CONFIG, WORLD_COLORS } from './config';
+import { GRAPHICS_PRESETS, MOTORCYCLE_CONFIG, TRACK_CONFIG, WORLD_COLORS } from './config';
 import { getBikeSpec, getDefaultCustomization, type BikeSpec } from './data/catalog';
 import { createMotorcycleRig, type MotorcycleRig } from './entities/motorcycle';
+import { walkingPose } from './entities/rider';
 import { TestTrackPath } from './math/spline';
 import { createInitialMotorcycleState, MotorcyclePhysics } from './physics/motorcyclePhysics';
 import { createDefaultSaveData, type SaveData } from './storage/saveSystem';
@@ -95,7 +96,13 @@ export class MotorWorldEngine {
     x: 0,
     z: 34,
     heading: 0,
+    onFoot: false,
+    canInteract: false,
   };
+
+  private onFoot = false;
+  private readonly walk = { x: 0, z: 0, heading: 0, phase: 0, swing: 0 };
+  private rideCameraMode: CameraMode | null = null;
 
   private activeBikeSpec: BikeSpec;
   private activeCustomization: BikeCustomization;
@@ -226,6 +233,7 @@ export class MotorWorldEngine {
     this.motorcycle.applyBikeVisuals(this.activeBikeSpec, this.activeCustomization);
     this.motorcycle.applyState(this.bikeState);
     this.scene.add(this.motorcycle.root);
+    this.scene.add(this.motorcycle.walker.group);
 
     this.particles = new DustParticleSystem(this.textures.dustParticleMap);
     this.scene.add(this.particles.points);
@@ -253,6 +261,7 @@ export class MotorWorldEngine {
       onToggleMute: () => {
         this.audio.toggleMute();
       },
+      onInteract: () => this.toggleDismount(),
     });
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
@@ -271,6 +280,7 @@ export class MotorWorldEngine {
   }
 
   public start(): void {
+    this.mount();
     this.audio.unlock();
     this.physics.reset(this.bikeState);
     this.motorcycle.applyBikeVisuals(this.activeBikeSpec, this.activeCustomization);
@@ -282,6 +292,7 @@ export class MotorWorldEngine {
   }
 
   public openGarage(): void {
+    this.mount();
     this.audio.unlock();
     this.input.clearAll();
     this.physics.reset(this.bikeState);
@@ -318,6 +329,7 @@ export class MotorWorldEngine {
   }
 
   public respawnOnTrack(): void {
+    this.mount();
     this.audio.unlock();
     this.physics.respawnOnTrack(this.bikeState, this.track);
     this.motorcycle.applyState(this.bikeState);
@@ -328,6 +340,7 @@ export class MotorWorldEngine {
   }
 
   public restart(): void {
+    this.mount();
     this.audio.unlock();
     this.physics.reset(this.bikeState);
     this.motorcycle.applyBikeVisuals(this.activeBikeSpec, this.activeCustomization);
@@ -339,6 +352,7 @@ export class MotorWorldEngine {
   }
 
   public exitToMenu(): void {
+    this.mount();
     this.input.clearAll();
     this.physics.reset(this.bikeState);
     this.motorcycle.applyBikeVisuals(this.activeBikeSpec, this.activeCustomization);
@@ -346,6 +360,110 @@ export class MotorWorldEngine {
     this.setPhase('menu');
     this.audio.update(this.bikeState, this.phase);
     this.emitHud();
+  }
+
+  private canInteract(): boolean {
+    if (this.phase !== 'playing') return false;
+    if (!this.onFoot) return Math.abs(this.bikeState.speed) < 1;
+    return Math.hypot(this.walk.x - this.bikeState.x, this.walk.z - this.bikeState.z) < 2.5;
+  }
+
+  /** E key / HUD button: get off a stopped bike, or back on when next to it. */
+  public toggleDismount(): void {
+    if (!this.canInteract()) return;
+    if (this.onFoot) {
+      this.mount();
+      this.chaseCamera.snapToBike(this.camera, this.bikeState);
+    } else {
+      this.dismount();
+    }
+    this.input.clearAll();
+    this.emitHud();
+  }
+
+  private dismount(): void {
+    const s = this.bikeState;
+    s.speed = 0;
+    s.leanAngle = 0;
+    s.steerAngle = 0;
+    s.pitchAngle = 0;
+    s.forkCompression = 0;
+    s.throttleLevel = 0;
+    s.dustIntensity = 0;
+    s.isBoosting = false;
+    s.rpm = MOTORCYCLE_CONFIG.idleRpm;
+    s.gear = 0;
+    this.motorcycle.applyState(s);
+    this.motorcycle.leanPivot.rotation.z = 0.14; // resting on the side stand
+    this.motorcycle.rider.group.visible = false;
+
+    // Step off to the left of the bike
+    this.walk.x = s.x - Math.cos(s.heading) * 0.9;
+    this.walk.z = s.z + Math.sin(s.heading) * 0.9;
+    this.walk.heading = s.heading;
+    this.walk.phase = 0;
+    this.walk.swing = 0;
+    this.onFoot = true;
+
+    if (this.chaseCamera.getMode() === 'cockpit') {
+      this.rideCameraMode = 'cockpit';
+      this.chaseCamera.setMode('close');
+    }
+    this.motorcycle.walker.group.visible = true;
+    this.updateWalker(0);
+    this.audio.update(s, this.phase);
+  }
+
+  private mount(): void {
+    this.onFoot = false;
+    this.motorcycle.walker.group.visible = false;
+    this.motorcycle.rider.group.visible = true;
+    this.motorcycle.leanPivot.rotation.z = this.bikeState.leanAngle;
+    if (this.rideCameraMode) {
+      this.chaseCamera.setMode(this.rideCameraMode);
+      this.rideCameraMode = null;
+    }
+  }
+
+  private updateWalker(dt: number): void {
+    const w = this.walk;
+    const i = this.inputState;
+    const move = (i.throttle ? 1 : 0) - (i.frontBrake ? 0.6 : 0);
+    const pace = i.boost ? 5.2 : 2.4;
+    w.heading += ((i.left ? 1 : 0) - (i.right ? 1 : 0)) * 2.6 * dt;
+    w.x -= Math.sin(w.heading) * move * pace * dt;
+    w.z -= Math.cos(w.heading) * move * pace * dt;
+
+    const r = 0.35;
+    for (const c of this.world.colliders) {
+      const dx = w.x - THREE.MathUtils.clamp(w.x, c.minX, c.maxX);
+      const dz = w.z - THREE.MathUtils.clamp(w.z, c.minZ, c.maxZ);
+      const d = Math.hypot(dx, dz);
+      if (d > 0.0001 && d < r) {
+        w.x += (dx / d) * (r - d);
+        w.z += (dz / d) * (r - d);
+      }
+    }
+    const fromCenter = Math.hypot(w.x, w.z);
+    const max = TRACK_CONFIG.arenaBoundaryRadius;
+    if (fromCenter > max) {
+      w.x *= max / fromCenter;
+      w.z *= max / fromCenter;
+    }
+
+    w.swing = THREE.MathUtils.damp(w.swing, move !== 0 ? 1 : 0, 10, dt);
+    w.phase += dt * pace * 3.2 * Math.sign(move);
+    const walker = this.motorcycle.walker;
+    walker.group.position.set(w.x, 0, w.z);
+    walker.group.rotation.y = w.heading;
+    walker.pose(walkingPose(w.phase, w.swing));
+  }
+
+  /** What the camera, sun and minimap follow. */
+  private focusState(): MotorcycleState {
+    if (!this.onFoot) return this.bikeState;
+    const { x, z, heading } = this.walk;
+    return { ...this.bikeState, x, z, heading, speed: 0, leanAngle: 0, pitchAngle: 0 };
   }
 
   /** Updates the 3D bike mesh live (used both in Garage preview and on selection). */
@@ -432,8 +550,9 @@ export class MotorWorldEngine {
   }
 
   private updateSunShadowAnchor(): void {
-    this.sunLight.target.position.set(this.bikeState.x, 0, this.bikeState.z);
-    this.sunLight.position.set(this.bikeState.x - 38, 52, this.bikeState.z + 28);
+    const { x, z } = this.focusState();
+    this.sunLight.target.position.set(x, 0, z);
+    this.sunLight.position.set(x - 38, 52, z + 28);
   }
 
   private emitHud(): void {
@@ -475,9 +594,12 @@ export class MotorWorldEngine {
     this.hudSnapshot.currentLapSeconds =
       s.lapStartSeconds === null ? 0 : s.elapsedSeconds - s.lapStartSeconds;
     this.hudSnapshot.lastLapSeconds = s.lastLapSeconds;
-    this.hudSnapshot.x = s.x;
-    this.hudSnapshot.z = s.z;
-    this.hudSnapshot.heading = s.heading;
+    const focus = this.focusState();
+    this.hudSnapshot.x = focus.x;
+    this.hudSnapshot.z = focus.z;
+    this.hudSnapshot.heading = focus.heading;
+    this.hudSnapshot.onFoot = this.onFoot;
+    this.hudSnapshot.canInteract = this.canInteract();
 
     this.callbacks.onHudUpdate?.({ ...this.hudSnapshot });
   }
@@ -501,18 +623,23 @@ export class MotorWorldEngine {
 
     if (this.phase === 'playing') {
       this.input.getState(this.inputState);
-      this.physics.step(
-        this.bikeState,
-        this.inputState,
-        this.track,
-        this.world.colliders,
-        this.activeBikeSpec,
-        this.steeringSensitivity,
-        dt,
-      );
-      this.motorcycle.applyState(this.bikeState);
-      this.particles.update(this.bikeState, dt);
-      this.audio.update(this.bikeState, this.phase);
+      if (this.onFoot) {
+        this.updateWalker(dt);
+        this.particles.update(this.bikeState, dt);
+      } else {
+        this.physics.step(
+          this.bikeState,
+          this.inputState,
+          this.track,
+          this.world.colliders,
+          this.activeBikeSpec,
+          this.steeringSensitivity,
+          dt,
+        );
+        this.motorcycle.applyState(this.bikeState);
+        this.particles.update(this.bikeState, dt);
+        this.audio.update(this.bikeState, this.phase);
+      }
       this.updateSunShadowAnchor();
 
       this.hudEmitAccum += dt;
@@ -527,11 +654,14 @@ export class MotorWorldEngine {
 
     this.chaseCamera.update(
       this.camera,
-      this.bikeState,
+      this.focusState(),
       this.phase,
       this.world.colliders,
       this.motorcycle.cockpitMount,
       dt,
+    );
+    this.motorcycle.rider.head.visible = !(
+      this.phase === 'playing' && this.chaseCamera.getMode() === 'cockpit'
     );
     this.renderer.render(this.scene, this.camera);
     this.scheduleNextFrame();

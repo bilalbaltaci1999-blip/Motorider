@@ -15,6 +15,7 @@ interface GameHudProps {
   onOpenSettings: () => void;
   onRestart: () => void;
   onPause: () => void;
+  onInteract: () => void;
 }
 
 function formatTime(totalSeconds: number): string {
@@ -49,6 +50,7 @@ export function GameHud({
   onOpenSettings,
   onRestart,
   onPause,
+  onInteract,
 }: GameHudProps) {
   const rpmSegments = 14;
   const activeSegments = Math.round(hud.rpmRatio * rpmSegments);
@@ -175,6 +177,21 @@ export function GameHud({
           showTouchControls ? 'max-sm:mb-[108px]' : ''
         }`}
       >
+        {hud.canInteract && (
+          <button
+            type="button"
+            onClick={onInteract}
+            className="mw-surface pointer-events-auto rounded-lg px-4 py-2 text-xs font-bold text-amber-300"
+          >
+            {hud.onFoot ? 'Motora bin (E)' : 'Motordan in (E)'}
+          </button>
+        )}
+        {hud.onFoot && !hud.canInteract && (
+          <div className="text-[11px] font-semibold text-slate-100">
+            Gaz: yürü · Sol/Sağ: dön · Nitro: koş
+          </div>
+        )}
+
         {(hud.isOffTrack || hud.isCollision) && (
           <div
             className={`rounded-md px-2.5 py-0.5 text-[11px] font-semibold tracking-wide ${
